@@ -23,9 +23,12 @@ struct StorageLocation {
 
 class Storage {
 public:
+    // Return application directory
+    static std::string get_app_dir();
+
     // Where the app may write: saves, states, NVRAM, settings. Always exists
     // and is always writable, on every platform.
-    static std::string writable_directory();
+    static std::string writable_directory(bool isportable);
 
     // Sensible places to start browsing for a BIOS or a disc. Ordered most
     // likely first. On mobile this is what replaces "type a path".

@@ -130,11 +130,22 @@ bool App::init() {
     lifecycle_watch_registered_ =
         SDL_AddEventWatch(&App::lifecycle_event_watch, this);
 
+    if (Storage::exists("portable.txt")) {
+        SDL_Log("porable.txt found");
+        std::string portablepath = Storage::get_app_dir();
+        if(!SDL_CreateDirectory(portablepath.c_str())) {
+            SDL_Log("%s isn't writeble. Fallback to %s", portablepath.c_str(), Storage::writable_directory(isportable).c_str());
+        }
+        else {
+            isportable = true;
+        }
+    }
+
     // Renderer selection is a start-up decision, so read just the flat
     // settings file before a window exists. load_settings() runs later once
     // the UI and machine are available and fills in everything else.
     settings_ = std::make_unique<Settings>();
-    settings_->load(Storage::join(Storage::writable_directory(), "settings.cfg"));
+    settings_->load(Storage::join(Storage::writable_directory(isportable), "settings.cfg"));
 
     const std::string requested_renderer =
         settings_->get(settings_key::kRendererBackend, "auto");
@@ -171,7 +182,7 @@ bool App::init() {
     if (custom_driver) {
         const std::string native_libraries =
             AndroidStorage::native_library_directory();
-        const std::string private_storage = Storage::writable_directory();
+        const std::string private_storage = Storage::writable_directory(isportable);
         if (retro3do_configure_vulkan_driver(
                 private_storage.c_str(), native_libraries.c_str(),
                 driver_directory.c_str(), driver_library.c_str())) {
@@ -719,7 +730,7 @@ bool App::open_bios(const std::string& path, const std::string& name) {
 // differ, which is how an app update carrying a new opera-boot takes effect.
 bool App::load_builtin_bios() {
     const std::string path =
-        Storage::join(Storage::writable_directory(), "opera-boot.bin");
+        Storage::join(Storage::writable_directory(isportable), "opera-boot.bin");
     bool current = false;
     size_t size = 0;
     if (void* existing = SDL_LoadFile(path.c_str(), &size)) {
@@ -798,7 +809,7 @@ bool App::open_disc(const std::string& path, const std::string& name) {
         std::string title = name;
         if (title.empty()) title = std::filesystem::path(path).filename().string();
         disc_title_ = title;
-        save_state_dir_ = save_state_dir(Storage::writable_directory(), title);
+        save_state_dir_ = save_state_dir(Storage::writable_directory(isportable), title);
         ui_->set_save_state_dir(save_state_dir_);
     }
     return opened;
@@ -833,7 +844,7 @@ void App::start_cheevos() {
     cheevos::prepare_http();
     http_fetch_prepare();   // badges are fetched with the ordinary downloader
     ui_->set_cheevos_badge_directory(
-        Storage::join(Storage::writable_directory(), "cheevos_badges"));
+        Storage::join(Storage::writable_directory(isportable), "cheevos_badges"));
     cheevos_ = std::make_unique<cheevos::Session>();
     if (!cheevos_->open(emu_)) {
         SDL_Log("RetroAchievements unavailable: %s", cheevos_->why_unavailable().c_str());
@@ -843,7 +854,7 @@ void App::start_cheevos() {
         emu_, [](void* session) { static_cast<cheevos::Session*>(session)->on_frame(); },
         cheevos_.get());
     cheevos::SavedLogin kept;
-    if (cheevos::read_saved_login(Storage::writable_directory(), kept)) {
+    if (cheevos::read_saved_login(Storage::writable_directory(isportable), kept)) {
         cheevos_token_saved_ = true;
         cheevos_->resume_sign_in(kept.user, kept.token);
     }
@@ -883,7 +894,7 @@ void App::update_cheevos() {
     if (signed_in && !cheevos_token_saved_) {
         const cheevos::SavedLogin login{cheevos_->account_name(), cheevos_->token()};
         if (!login.empty())
-            cheevos_token_saved_ = cheevos::write_saved_login(Storage::writable_directory(), login);
+            cheevos_token_saved_ = cheevos::write_saved_login(Storage::writable_directory(isportable), login);
     }
 
     // The set is walked to count it, so that happens now and then, and
@@ -1023,7 +1034,7 @@ void App::set_launch_files(std::string bios, std::string disc) {
 // it would offer to reformat it, which would lose everything.
 void App::load_nvram() {
     if (emu_ == nullptr) return;
-    nvram_path_ = Storage::join(Storage::writable_directory(), kNvramFile);
+    nvram_path_ = Storage::join(Storage::writable_directory(isportable), kNvramFile);
     size_t size = 0;
     void* data = SDL_LoadFile(nvram_path_.c_str(), &size);
     if (data == nullptr) {
@@ -1062,7 +1073,7 @@ void App::save_nvram() {
 // set aside rather than overwritten - it may still be someone's saves.
 void App::use_game_nvram(const std::string& disc_title) {
     if (emu_ == nullptr || disc_title.empty()) return;
-    const std::string data_dir = Storage::writable_directory();
+    const std::string data_dir = Storage::writable_directory(isportable);
     const std::string path = game_nvram_path(data_dir, disc_title);
     if (path == nvram_path_) return;
 
@@ -1099,7 +1110,7 @@ void App::use_game_nvram(const std::string& disc_title) {
 }
 
 void App::load_settings() {
-    settings_->load(Storage::join(Storage::writable_directory(), "settings.cfg"));
+    settings_->load(Storage::join(Storage::writable_directory(isportable), "settings.cfg"));
 
     load_library();
 
@@ -1344,8 +1355,8 @@ bool is_cover_folder(const std::string& name) {
            lower == "artwork";
 }
 
-std::string covers_directory() {
-    return Storage::join(Storage::writable_directory(), "covers");
+std::string covers_directory(bool isportable) {
+    return Storage::join(Storage::writable_directory(isportable), "covers");
 }
 
 }  // namespace
@@ -1353,7 +1364,8 @@ std::string covers_directory() {
 void App::import_covers(const std::string& games_folder) {
     namespace fs = std::filesystem;
     std::error_code error;
-    const fs::path destination(covers_directory());
+    SDL_Log("isportabel = %d", isportable);
+    const fs::path destination(covers_directory(isportable));
     fs::create_directories(destination, error);
 
     size_t copied = 0;
@@ -1411,13 +1423,13 @@ void App::start_cover_download() {
     if (!cover_download_) cover_download_ = std::make_unique<CoverDownloader>();
     http_fetch_prepare();
     const std::string url = settings_->get(settings_key::kCoverPackUrl, kDefaultCoverPackUrl);
-    cover_download_->start(url, covers_directory(), http_fetch);
+    cover_download_->start(url, covers_directory(isportable), http_fetch);
 }
 
 void App::refresh_covers() {
     namespace fs = std::filesystem;
     std::error_code error;
-    const std::string directory = covers_directory();
+    const std::string directory = covers_directory(isportable);
     std::vector<std::string> files;
     for (const auto& entry : fs::directory_iterator(directory, error)) {
         const std::string name = entry.path().filename().string();
@@ -1925,7 +1937,7 @@ void App::tick() {
     }
     if (intent.cheevos_sign_out && cheevos_) {
         cheevos_->sign_out();
-        cheevos::forget_saved_login(Storage::writable_directory());
+        cheevos::forget_saved_login(Storage::writable_directory(isportable));
         cheevos_token_saved_ = false;
     }
     if (intent.retro_media_login) {

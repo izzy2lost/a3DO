@@ -31,16 +31,25 @@ void add_user_folder(std::vector<StorageLocation>& out, const char* label,
 
 }  // namespace
 
-std::string Storage::writable_directory() {
+std::string Storage::get_app_dir() {
+    return Storage::join(SDL_GetBasePath(), "a3DO");
+}
+
+std::string Storage::writable_directory(bool isportable) {
     // SDL puts this in the right place on every platform: the app's private
     // data directory on Android, Application Support on iOS and macOS,
-    // AppData on Windows, XDG data on Linux. It is created if missing.
-    char* path = SDL_GetPrefPath("izzy2lost", "a3DO");
-    if (path == nullptr) {
-        return {};
+    // AppData on Windows, XDG data on Linux or current dir if portable.txt
+    // is present. It is created if missing.
+    std::string result = get_app_dir();
+    char* path = nullptr;
+    if (!isportable) {
+        path = SDL_GetPrefPath("izzy2lost", "a3DO");
+        if (path == nullptr) {
+            return {};
+        }
+        result = path;
+        SDL_free(path);
     }
-    std::string result(path);
-    SDL_free(path);
     return result;
 }
 
@@ -58,9 +67,9 @@ std::vector<StorageLocation> Storage::browse_roots() {
     // diagnose: the BIOS is visibly there in the Files app and the emulator's
     // own browser cannot see it.
     add_user_folder(roots, "Documents (Files app)", SDL_FOLDER_DOCUMENTS);
-    add_if_present(roots, "App storage", writable_directory().c_str());
+    add_if_present(roots, "App storage", writable_directory(false));
 #else
-    const std::string writable = writable_directory();
+    const std::string writable = writable_directory(false);
     add_if_present(roots, "App storage", writable.c_str());
 #endif
 
