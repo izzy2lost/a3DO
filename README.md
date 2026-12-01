@@ -51,6 +51,10 @@ picture is a shadow of it (`core/core/hires.*`), so anything the CPU draws
 itself, such as full-motion video, simply stays at native resolution. Native
 is the default. Each step costs more drawing, so phones may want 2x or 3x.
 
+## Portable mode
+
+Create an empty portable.txt file in the same directory as executable.
+
 ## Why this exists as a separate core
 
 Two reasons, and the second is the one with a deadline attached.

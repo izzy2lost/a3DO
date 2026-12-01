@@ -150,6 +150,7 @@ private:
     // keeps the pacing policy in a single place rather than in every front end
     // that wraps this core.
     retro3do_t* emu_ = nullptr;
+    bool isportable = false;
 
     std::unique_ptr<Ui> ui_;
     std::unique_ptr<Settings> settings_;
